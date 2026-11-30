@@ -44,9 +44,9 @@ jobs:
   actualizar-y-publicar:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.publicacion.outputs.page_url }}
+
+    outputs:
+      artefacto_id: ${{ steps.paquete_pages.outputs.artifact_id }}
 
     steps:
       - name: Obtener la versión actual del repositorio
@@ -105,9 +105,36 @@ jobs:
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || steps.cambios.outputs.geojson_modificado == 'si'
         uses: actions/upload-pages-artifact@v5
         with:
+          name: github-pages
           path: publicacion
+          retention-days: 3
 
+      - name: Comprobar identificador del artefacto
+        if: steps.paquete_pages.outcome == 'success'
+        env:
+          ARTEFACTO_ID: ${{ steps.paquete_pages.outputs.artifact_id }}
+        run: |
+          test -n "$ARTEFACTO_ID"
+          echo "Artefacto generado correctamente: $ARTEFACTO_ID"
+
+  publicar-visor:
+    needs: actualizar-y-publicar
+    if: ${{ needs.actualizar-y-publicar.result == 'success' && needs.actualizar-y-publicar.outputs.artefacto_id != '' }}
+
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+
+    environment:
+      name: github-pages
+      url: ${{ steps.publicacion.outputs.page_url }}
+
+    steps:
       - name: Publicar el visor en GitHub Pages
         id: publicacion
-        if: steps.paquete_pages.outcome == 'success'
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages
