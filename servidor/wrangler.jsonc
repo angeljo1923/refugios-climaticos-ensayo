@@ -1,5 +1,5 @@
 {
-  "name": "refugios-climaticos-altas",
+  "name": "refugios-climaticos-altas-ensayo",
   "main": "src/servidor.js",
   "compatibility_date": "2026-11-09",
   "workers_dev": true,
