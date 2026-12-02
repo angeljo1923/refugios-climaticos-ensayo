@@ -1,6 +1,6 @@
 /* 00 CONFIGURACIÓN PÚBLICA. No colocar aquí secretos ni URL de SheetDB. */
 const CONFIGURACION_SERVIDOR = Object.freeze({
-    urlServicio: "https://refugios-climaticos-altas-ensayo.refugios-climaticos-uma-2026.workers.devcd ..git status",
+    urlServicio: "https://refugios-climaticos-altas-ensayo.refugios-climaticos-uma-2026.workers.dev",
     clavePublicaTurnstile: "0x4AAAAAAGHRXg7m4mN2uxL6"
 });
 
