@@ -111,25 +111,98 @@ def comprobar_fila(fila):
 
 
 def lectura_http_json(direccion, cabeceras=None, reintentos=3):
+
     if not direccion.startswith("https://"):
-        raise ErrorSincronizacion("Las consultas externas requieren HTTPS.")
+        raise ErrorSincronizacion(
+            "Las consultas externas requieren HTTPS."
+        )
+
+    # Identificar el servicio sin mostrar credenciales
+    # ni identificadores privados de la API.
+    dominio = urlparse(direccion).hostname
+
+    if dominio == "sheetdb.io":
+        servicio = "SheetDB"
+    else:
+        servicio = f"Servicio geografico ({dominio})"
+
     for intento in range(reintentos):
+
         try:
-            solicitud = Request(direccion, headers={"Accept": "application/json", **(cabeceras or {})})
+
+            print(
+                f"[HTTP] Consultando {servicio}. "
+                f"Intento {intento + 1}/{reintentos}.",
+                flush=True
+            )
+
+            solicitud = Request(
+                direccion,
+                headers={
+                    "Accept": "application/json",
+                    **(cabeceras or {})
+                }
+            )
+
             with urlopen(solicitud, timeout=15) as respuesta:
+
+                print(
+                    f"[HTTP] {servicio}: "
+                    f"HTTP {respuesta.status}.",
+                    flush=True
+                )
+
                 if respuesta.status != 200:
-                    raise ErrorSincronizacion(f"Respuesta HTTP {respuesta.status}.")
+                    raise ErrorSincronizacion(
+                        f"{servicio}: "
+                        f"respuesta HTTP {respuesta.status}."
+                    )
+
                 datos = respuesta.read(8_000_001)
+
                 if len(datos) > 8_000_000:
-                    raise ErrorSincronizacion("Respuesta demasiado grande.")
+                    raise ErrorSincronizacion(
+                        f"{servicio}: respuesta demasiado grande."
+                    )
+
                 return json.loads(datos)
-        except (HTTPError, URLError, TimeoutError, json.JSONDecodeError) as error:
-            if isinstance(error, HTTPError) and error.code in (400, 401, 403, 404, 422):
-                raise ErrorSincronizacion(f"Servicio externo rechazó la consulta (HTTP {error.code}).") from None
+
+        except (
+            HTTPError,
+            URLError,
+            TimeoutError,
+            json.JSONDecodeError
+        ) as error:
+
+            if isinstance(error, HTTPError):
+
+                print(
+                    f"[ERROR HTTP] {servicio}: "
+                    f"HTTP {error.code}.",
+                    file=sys.stderr,
+                    flush=True
+                )
+
+                if error.code in (400, 401, 403, 404, 422):
+
+                    raise ErrorSincronizacion(
+                        f"{servicio} rechazo la consulta "
+                        f"(HTTP {error.code})."
+                    ) from None
+
             if intento == reintentos - 1:
-                raise ErrorSincronizacion("No se pudo consultar el servicio externo.") from error
+
+                raise ErrorSincronizacion(
+                    f"No se pudo consultar {servicio} "
+                    f"despues de {reintentos} intentos."
+                ) from None
+
             time.sleep(1.5 * (intento + 1))
-    raise ErrorSincronizacion("No se pudo consultar el servicio externo.")
+
+    raise ErrorSincronizacion(
+        f"No se pudo consultar {servicio}."
+    )
+
 
 
 def descargar_solicitudes(direccion, autorizacion, hoja="refugios_nuevos", lector=lectura_http_json):
@@ -349,21 +422,88 @@ def ejecutar():
     direccion = os.environ.get("URL_SHEETDB", "").strip()
     autorizacion = os.environ.get("CABECERA_AUTORIZACION_SHEETDB", "").strip()
     hoja = os.environ.get("HOJA_SHEETDB", "refugios_nuevos")
+
     validar = crear_validador_municipal(
-        os.environ.get("URL_WORKER_GEO", ""), os.environ.get("ORIGEN_VISOR", "")
+        os.environ.get("URL_WORKER_GEO", ""),
+        os.environ.get("ORIGEN_VISOR", "")
     )
-    solicitudes = descargar_solicitudes(direccion, autorizacion, hoja)
-    maestro = json.loads(archivo_geo.read_text(encoding="utf-8"))
-    registro = json.loads(archivo_fid.read_text(encoding="utf-8"))
-    maestro_nuevo, registro_nuevo, resumen = reconstruir(maestro, solicitudes, registro, validar)
-    print("Resumen de sincronización:", json.dumps(resumen, ensure_ascii=False))
+
+    print(
+        "[FASE 1] Iniciando lectura de solicitudes de SheetDB.",
+        flush=True
+    )
+
+    solicitudes = descargar_solicitudes(
+        direccion,
+        autorizacion,
+        hoja
+    )
+
+    print(
+        f"[FASE 1] Lectura correcta: "
+        f"{len(solicitudes)} solicitudes recibidas.",
+        flush=True
+    )
+
+    aprobadas = sum(
+        1 for fila in solicitudes
+        if valor(fila, "verificado").upper() == "SI"
+    )
+
+    print(
+        f"[FASE 1] Solicitudes aprobadas: {aprobadas}.",
+        flush=True
+    )
+
+    maestro = json.loads(
+        archivo_geo.read_text(encoding="utf-8")
+    )
+
+    registro = json.loads(
+        archivo_fid.read_text(encoding="utf-8")
+    )
+
+    print(
+        "[FASE 2] Validando refugios y municipios.",
+        flush=True
+    )
+
+    maestro_nuevo, registro_nuevo, resumen = reconstruir(
+        maestro,
+        solicitudes,
+        registro,
+        validar
+    )
+
+    print(
+        "[FASE 2] Validación finalizada correctamente.",
+        flush=True
+    )
+
+    print(
+        "Resumen de sincronización:",
+        json.dumps(resumen, ensure_ascii=False)
+    )
+
     if maestro_nuevo != maestro:
-        archivo_geo.write_text(serializar_geojson(maestro_nuevo), encoding="utf-8")
+        archivo_geo.write_text(
+            serializar_geojson(maestro_nuevo),
+            encoding="utf-8"
+        )
         print("GeoJSON actualizado.")
     else:
         print("Sin cambios en GeoJSON.")
+
     if registro_nuevo != registro:
-        archivo_fid.write_text(json.dumps(registro_nuevo, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
+        archivo_fid.write_text(
+            json.dumps(
+                registro_nuevo,
+                indent=2,
+                ensure_ascii=False,
+                sort_keys=True
+            ) + "\n",
+            encoding="utf-8"
+        )
         print("Registro de identificadores actualizado.")
 
 
