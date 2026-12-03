@@ -66,7 +66,7 @@ class PruebasSincronizacion(unittest.TestCase):
 
     def test_base_real_conserva_identificadores(self):
         self.assertGreaterEqual(len(self.maestro_real["features"]), 706)
-        self.assertGreaterEqual(max(sinc.validar_maestro(self.maestro)), 706)
+        self.assertGreaterEqual(max(sinc.validar_maestro(self.maestro_real)), 706)
 
     def test_no_pendiente_no_publica(self):
         nuevo, registro, resumen = self.validar([self.fila])
