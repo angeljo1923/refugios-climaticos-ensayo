@@ -229,7 +229,13 @@ def crear_validador_municipal(direccion_servicio, origen):
 
     def validar(lat, lng):
         parametros = urlencode({"lat": lat, "lng": lng})
-        respuesta = lectura_http_json(f"{direccion_servicio.rstrip('/')}/municipio?{parametros}", {"Origin": origen})
+        respuesta = lectura_http_json(
+            f"{direccion_servicio.rstrip('/')}/municipio?{parametros}",
+            {
+                "Origin": origen,
+                "User-Agent": "refugios-climaticos-ensayo-sync/1.0"
+            }
+        )
         if not isinstance(respuesta, dict):
             raise ErrorSincronizacion("Respuesta del servicio geográfico inválida.")
         return respuesta.get("municipio")
