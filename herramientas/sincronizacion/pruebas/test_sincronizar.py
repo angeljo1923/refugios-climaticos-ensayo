@@ -4,6 +4,7 @@ import importlib.util
 import json
 from pathlib import Path
 import unittest
+from copy import deepcopy
 
 RAIZ = Path(__file__).resolve().parents[3]
 RUTA_MODULO = RAIZ / "herramientas/sincronizacion/sincronizar.py"
@@ -39,6 +40,23 @@ class PruebasSincronizacion(unittest.TestCase):
 
     def setUp(self):
         self.maestro = copy.deepcopy(self.maestro_original)
+
+        # Conservar una copia completa del GeoJSON real.
+        self.maestro_real = deepcopy(self.maestro)
+
+        # Crear una base independiente para las pruebas.
+        self.maestro = deepcopy(self.maestro_real)
+
+        # Excluir de las pruebas las altas reales procedentes
+        # de Google Sheets.
+        self.maestro["features"] = [
+            refugio
+            for refugio in self.maestro["features"]
+            if refugio.get("properties", {}).get(
+                "origen_registro"
+            ) != sinc.ORIGEN_AUTOMATICO
+        ]
+
         self.fila = copy.deepcopy(SOLICITUD)
         self.total_original = len(self.maestro["features"])
         self.siguiente_fid = max(sinc.validar_maestro(self.maestro)) + 1
@@ -47,7 +65,7 @@ class PruebasSincronizacion(unittest.TestCase):
         return sinc.reconstruir(maestro or self.maestro, filas, registro if registro is not None else {}, validador)
 
     def test_base_real_conserva_identificadores(self):
-        self.assertGreaterEqual(len(self.maestro["features"]), 706)
+        self.assertGreaterEqual(len(self.maestro_real["features"]), 706)
         self.assertGreaterEqual(max(sinc.validar_maestro(self.maestro)), 706)
 
     def test_no_pendiente_no_publica(self):
